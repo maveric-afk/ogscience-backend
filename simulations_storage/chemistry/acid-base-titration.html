@@ -1,0 +1,1537 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Acid-Base Titration — Classroom Simulation</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+            font-family: 'Inter', sans-serif;
+            background-color: #000000;
+            color: #f8fafc;
+        }
+        .font-mono-num {
+            font-family: 'JetBrains Mono', monospace;
+        }
+        /* Custom slim scrollbar for sidebar if screen height is small */
+        .slim-scroll::-webkit-scrollbar {
+            width: 4px;
+        }
+        .slim-scroll::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        .slim-scroll::-webkit-scrollbar-thumb {
+            background: #27272a;
+            border-radius: 9999px;
+        }
+        /* Range slider styling */
+        input[type=range] {
+            -webkit-appearance: none;
+            appearance: none;
+            background: #27272a;
+            height: 6px;
+            border-radius: 9999px;
+            outline: none;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: #38bdf8;
+            cursor: pointer;
+            border: 2px solid #09090b;
+            box-shadow: 0 0 8px rgba(56, 189, 248, 0.5);
+        }
+    </style>
+</head>
+<body class="w-screen h-screen overflow-hidden flex bg-black text-zinc-100">
+
+    <!-- MAIN TITRATION APPARATUS STAGE (80%+ of screen, Pure #000000 Black) -->
+    <main id="stageContainer" class="relative flex-1 h-full overflow-hidden bg-black flex items-center justify-center">
+        <!-- High-DPI Interactive Canvas -->
+        <canvas id="labCanvas" class="w-full h-full block cursor-default"></canvas>
+
+        <!-- Minimal Top-Left Floating Classroom Status Pill -->
+        <div class="absolute top-3 left-3 flex items-center gap-2 pointer-events-none">
+            <div class="bg-zinc-950/90 backdrop-blur-md border border-zinc-800 shadow-lg rounded-xl px-3.5 py-2 flex items-center gap-2.5">
+                <span id="modeDot" class="w-2.5 h-2.5 rounded-full bg-pink-500 shadow-[0_0_8px_rgba(236,72,153,0.7)]"></span>
+                <div>
+                    <div id="stageTitle" class="text-xs font-bold tracking-tight text-zinc-100 leading-tight">HCl (Flask) + NaOH (Burette)</div>
+                    <div id="stageSubtitle" class="text-[11px] font-medium text-zinc-400 leading-tight mt-0.5">Indicator: <span id="indicatorStatusText" class="text-amber-400 font-semibold">None Added</span></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Optional Live Teacher Telemetry HUD (Hidden by default so blind titration isn't spoiled) -->
+        <div id="teacherHud" class="hidden absolute top-3 right-3 bg-zinc-950/95 backdrop-blur-md border border-zinc-800 shadow-xl rounded-xl px-3.5 py-2.5 pointer-events-none min-w-[175px]">
+            <div class="flex items-center justify-between gap-4 border-b border-zinc-800 pb-1.5 mb-1.5">
+                <span class="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Live Telemetry</span>
+                <span id="eqBadge" class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-300">Pre-Eq</span>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+                <div>
+                    <div class="text-[10px] text-zinc-400 font-medium">Added</div>
+                    <div id="hudVolAdded" class="font-mono-num text-sm font-bold text-white">0.00 mL</div>
+                </div>
+                <div>
+                    <div class="text-[10px] text-zinc-400 font-medium">Flask pH</div>
+                    <div id="hudPH" class="font-mono-num text-sm font-bold text-sky-400">1.00</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Subtle Bottom Hint -->
+        <div class="absolute bottom-3 left-3 pointer-events-none hidden sm:flex items-center gap-2 bg-zinc-950/80 backdrop-blur-sm border border-zinc-800/80 rounded-lg px-2.5 py-1 text-[11px] text-zinc-400">
+            <span>Tip: Click <b class="text-zinc-200">Stopcock</b> to toggle flow • Click or drag <b class="text-zinc-200">Flask</b> to swirl</span>
+        </div>
+
+        <!-- Floating Sidebar Expand Button (Visible only when sidebar is collapsed) -->
+        <button id="expandSidebarBtn" onclick="toggleSidebar()" class="hidden absolute top-3 right-3 z-30 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-white shadow-lg rounded-xl px-3 py-2 text-xs font-semibold flex items-center gap-1.5 transition-all active:scale-95">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
+            <span>Controls</span>
+        </button>
+
+        <!-- Toast Notification Box (No alert()) -->
+        <div id="toastBox" class="pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 bg-zinc-900/95 border border-zinc-700 text-white text-xs font-medium px-4 py-2 rounded-full shadow-xl opacity-0 transition-opacity duration-300 z-40">
+            Notification
+        </div>
+    </main>
+
+    <!-- SLIM COLLAPSIBLE CONTROL SIDEBAR (<= 20% width, Sleek Dark Theme) -->
+    <aside id="sidebar" class="w-[248px] max-w-[20vw] min-w-[228px] h-full bg-zinc-950 border-l border-zinc-800 shadow-2xl flex flex-col z-20 transition-all duration-200">
+        <!-- Sidebar Header -->
+        <div class="px-3 py-2.5 border-b border-zinc-800 flex items-center justify-between bg-black/60">
+            <div class="flex items-center gap-1.5">
+                <svg class="w-4 h-4 text-sky-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z"/></svg>
+                <span class="text-xs font-extrabold tracking-tight text-zinc-100 uppercase">Titration Controls</span>
+            </div>
+            <button onclick="toggleSidebar()" title="Collapse Panel" class="p-1 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 5l7 7-7 7M5 5l7 7-7 7"/></svg>
+            </button>
+        </div>
+
+        <!-- Scrollable Compact Controls -->
+        <div class="flex-1 overflow-y-auto slim-scroll p-2.5 space-y-3">
+
+            <!-- 1. MODE SELECTOR -->
+            <section class="space-y-1.5">
+                <label class="text-[10px] font-bold uppercase tracking-wider text-zinc-500 px-0.5">1. Experiment Setup</label>
+                <div class="grid grid-cols-1 gap-1.5">
+                    <button id="btnMode1" onclick="setMode('acid_in_flask')" class="text-left px-2.5 py-2 rounded-xl border-2 border-sky-500 bg-sky-950/50 transition-all active:scale-[0.98]">
+                        <div class="text-[11px] font-bold text-white leading-tight">HCl + NaOH</div>
+                        <div class="text-[10px] text-zinc-400 mt-0.5">Flask: HCl • Burette: NaOH (Phenolphthalein)</div>
+                    </button>
+                    <button id="btnMode2" onclick="setMode('base_in_flask')" class="text-left px-2.5 py-2 rounded-xl border border-zinc-800 bg-zinc-900/70 hover:bg-zinc-900 transition-all active:scale-[0.98]">
+                        <div class="text-[11px] font-bold text-zinc-200 leading-tight">NaOH + HCl (Inverted)</div>
+                        <div class="text-[10px] text-zinc-400 mt-0.5">Flask: NaOH • Burette: HCl (Methyl Orange)</div>
+                    </button>
+                </div>
+            </section>
+
+            <!-- 2. BURETTE CONTROLS -->
+            <section class="space-y-1.5 pt-1 border-t border-zinc-800/80">
+                <div class="flex items-center justify-between px-0.5">
+                    <label class="text-[10px] font-bold uppercase tracking-wider text-zinc-500">2. Burette (50 mL)</label>
+                    <span id="sidebarBuretteRead" class="font-mono-num text-[10px] font-bold text-sky-400">Empty</span>
+                </div>
+
+                <button id="btnFillBurette" onclick="fillBurette()" class="w-full py-2 px-3 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold shadow-sm flex items-center justify-center gap-1.5 transition-all active:scale-95">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 14l-7 7m0 0l-7-7m7 7V3"/></svg>
+                    <span>Fill Burette (50 mL)</span>
+                </button>
+
+                <!-- Stopcock Flow Buttons -->
+                <div class="grid grid-cols-2 gap-1.5 pt-0.5">
+                    <button id="btnFlowClose" onclick="setFlowMode('closed')" class="py-1.5 px-2 rounded-lg text-[11px] font-semibold border border-sky-500 bg-sky-600 text-white transition-all active:scale-95">
+                        Close
+                    </button>
+                    <button id="btnSingleDrop" onclick="dispenseSingleDrop()" class="py-1.5 px-2 rounded-lg text-[11px] font-semibold border border-zinc-800 bg-zinc-900 hover:bg-zinc-800 text-zinc-200 transition-all active:scale-95">
+                        +1 Drop (0.05)
+                    </button>
+                    <button id="btnFlowDrop" onclick="setFlowMode('dropwise')" class="py-1.5 px-2 rounded-lg text-[11px] font-semibold border border-zinc-800 bg-zinc-900 hover:bg-zinc-800 text-zinc-200 transition-all active:scale-95">
+                        Dropwise
+                    </button>
+                    <button id="btnFlowFast" onclick="setFlowMode('fast')" class="py-1.5 px-2 rounded-lg text-[11px] font-semibold border border-zinc-800 bg-zinc-900 hover:bg-zinc-800 text-zinc-200 transition-all active:scale-95">
+                        Fast Stream
+                    </button>
+                </div>
+
+                <!-- Fine Flow Rate Slider -->
+                <div class="pt-1 px-0.5">
+                    <div class="flex justify-between text-[10px] text-zinc-500 font-medium mb-1">
+                        <span>Stopcock Valve</span>
+                        <span id="flowRateLabel" class="text-zinc-300 font-semibold">Closed</span>
+                    </div>
+                    <input id="flowSlider" type="range" min="0" max="100" value="0" oninput="onFlowSliderChange(this.value)" class="w-full">
+                </div>
+            </section>
+
+            <!-- 3. FLASK & INDICATOR CONTROLS -->
+            <section class="space-y-1.5 pt-1 border-t border-zinc-800/80">
+                <div class="flex items-center justify-between px-0.5">
+                    <label class="text-[10px] font-bold uppercase tracking-wider text-zinc-500">3. Conical Flask</label>
+                    <span id="indBadge" class="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-amber-950/80 text-amber-400 border border-amber-800/60">No Indicator</span>
+                </div>
+
+                <button id="btnSwirl" onclick="triggerSwirl()" class="w-full py-2 px-3 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-semibold shadow-sm flex items-center justify-center gap-1.5 transition-all active:scale-95">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                    <span>Swirl Flask</span>
+                </button>
+
+                <button id="btnAddIndicator" onclick="addIndicator()" class="w-full py-2 px-3 rounded-xl bg-pink-600 hover:bg-pink-500 text-white text-xs font-semibold shadow-sm flex items-center justify-center gap-1.5 transition-all active:scale-95">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z"/></svg>
+                    <span id="btnAddIndLabel">Add Phenolphthalein</span>
+                </button>
+
+                <div class="grid grid-cols-2 gap-1.5 pt-0.5">
+                    <button onclick="restartFlask(true)" title="Fresh 25 mL flask, keeps indicator" class="py-1.5 px-2 rounded-lg text-[11px] font-semibold border border-zinc-800 bg-zinc-900 hover:bg-zinc-800 text-zinc-200 transition-all active:scale-95">
+                        Fresh Flask
+                    </button>
+                    <button onclick="resetAll()" title="Reset everything including burette & indicator" class="py-1.5 px-2 rounded-lg text-[11px] font-semibold border border-rose-900/70 bg-rose-950/60 hover:bg-rose-900/70 text-rose-300 transition-all active:scale-95">
+                        Reset All
+                    </button>
+                </div>
+            </section>
+
+            <!-- 4. COLLAPSIBLE TEACHER DATA / THEORY DRAWER -->
+            <section class="pt-1 border-t border-zinc-800/80">
+                <button onclick="toggleTeacherDrawer()" class="w-full flex items-center justify-between py-1.5 px-1 rounded-lg hover:bg-zinc-900 transition-colors">
+                    <span class="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Teacher Data / Theory</span>
+                    <svg id="drawerChevron" class="w-3.5 h-3.5 text-zinc-500 transition-transform duration-200" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+                </button>
+
+                <div id="teacherDrawer" class="hidden mt-1.5 space-y-2 bg-zinc-900/80 rounded-xl p-2.5 border border-zinc-800 text-[11px]">
+                    <!-- Toggle Live HUD on Stage -->
+                    <label class="flex items-center justify-between cursor-pointer">
+                        <span class="font-semibold text-zinc-200">Show Live pH & Vol HUD</span>
+                        <input id="toggleHudCheckbox" type="checkbox" onchange="toggleTeacherHud(this.checked)" class="w-4 h-4 accent-sky-500 rounded">
+                    </label>
+
+                    <!-- Reaction Equation -->
+                    <div class="bg-black/70 rounded-lg p-2 border border-zinc-800 text-center">
+                        <div class="text-[10px] text-zinc-400 font-semibold uppercase mb-0.5">Neutralization Reaction</div>
+                        <div class="font-mono-num text-[11px] font-bold text-white">HCl + NaOH → NaCl + H₂O</div>
+                    </div>
+
+                    <!-- Stoichiometry Info -->
+                    <div class="text-[10px] text-zinc-400 space-y-1 leading-relaxed">
+                        <div>• <b class="text-zinc-200">Analyte:</b> 25.0 mL of 0.10 M</div>
+                        <div>• <b class="text-zinc-200">Titrant:</b> 0.10 M (Eq. Pt = <b class="text-sky-400">25.00 mL</b>)</div>
+                        <div id="theoryIndRange" class="pt-1 border-t border-zinc-800">
+                            <b class="text-zinc-200">Phenolphthalein (pH 8.2–10.0):</b><br>
+                            Acidic/Neutral: Colorless<br>
+                            Endpoint: Pale Pink → Magenta
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </div>
+    </aside>
+
+    <script>
+        /**
+         * ACID-BASE TITRATION CLASSROOM SIMULATION
+         * High-DPI Canvas rendering + Exact Strong Acid / Strong Base Stoichiometry
+         */
+
+        const canvas = document.getElementById('labCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // ==========================================
+        // 1. SIMULATION STATE
+        // ==========================================
+        const state = {
+            mode: 'acid_in_flask', // 'acid_in_flask' (HCl + NaOH / Phenolphthalein) | 'base_in_flask' (NaOH + HCl / Methyl Orange)
+            
+            // Burette state (50.00 mL total capacity; reading 0.00 mL at top, 50.00 mL at bottom)
+            buretteFilled: false,
+            buretteLiquidVol: 0,      // mL currently inside burette (0 to 50)
+            targetBuretteVol: 0,      // For smooth fill animation
+            isFilling: false,
+
+            // Stopcock & Flow
+            flowLevel: 0,             // 0 (closed) to 100 (fast stream)
+            stopcockAngle: 0,         // 0 rad (horizontal = closed) to Math.PI/2 (vertical = wide open)
+            dropAccumulator: 0,       // Accumulates fractional mL until a 0.05 mL drop detaches
+
+            // Flask state
+            analyteVol: 25.0,         // mL of 0.10 M analyte
+            analyteConc: 0.10,        // M
+            titrantConc: 0.10,        // M
+            volAdded: 0.0,            // mL of titrant added to flask
+            indicatorAdded: false,
+            indicatorActive: false,   // True once dropper drops actually hit the liquid
+
+            // Swirling & Liquid Physics
+            swirlEnergy: 0,           // 0 to 1
+            swirlPhase: 0,
+            flaskTilt: 0,
+            isDraggingFlask: false,
+            lastDragX: 0,
+
+            // Localized color flash at drop impact point (disappears on swirling)
+            localFlashIntensity: 0,   // 0 to 1
+            localFlashRadius: 0,
+
+            // Visual particles
+            fallingDrops: [],         // { x, y, vy, radius, isIndicator, color }
+            ripples: [],              // { radius, maxRadius, alpha }
+
+            // Animated Indicator Dropper
+            dropper: {
+                active: false,
+                phase: 'idle',        // 'enter', 'dropping', 'exit'
+                progress: 0,          // 0 to 1
+                dropsLeft: 0,
+                dropTimer: 0
+            },
+
+            // Interactive hitboxes (computed dynamically on resize/draw)
+            hitboxes: {
+                stopcock: { x: 0, y: 0, r: 24 },
+                flask: { x: 0, y: 0, w: 120, h: 140 }
+            },
+            hoverTarget: null,
+
+            // UI state
+            sidebarOpen: true,
+            teacherHudVisible: false
+        };
+
+        // ==========================================
+        // 2. EXACT CHEMISTRY & COLOR ENGINE
+        // ==========================================
+        function calculatePH() {
+            const Va = state.analyteVol;
+            const Ca = state.analyteConc;
+            const Vb = state.volAdded;
+            const Cb = state.titrantConc;
+            const Vtot = Va + Vb;
+            const Kw = 1e-14;
+
+            if (state.mode === 'acid_in_flask') {
+                // HCl in flask, NaOH added
+                const netH = (Va * Ca - Vb * Cb) / Vtot;
+                if (netH > 0) {
+                    const H = (netH + Math.sqrt(netH * netH + 4 * Kw)) / 2;
+                    return -Math.log10(H);
+                } else if (netH < 0) {
+                    const netOH = -netH;
+                    const OH = (netOH + Math.sqrt(netOH * netOH + 4 * Kw)) / 2;
+                    return 14 + Math.log10(OH);
+                } else {
+                    return 7.00;
+                }
+            } else {
+                // NaOH in flask, HCl added
+                const netOH = (Va * Ca - Vb * Cb) / Vtot;
+                if (netOH > 0) {
+                    const OH = (netOH + Math.sqrt(netOH * netOH + 4 * Kw)) / 2;
+                    return 14 + Math.log10(OH);
+                } else if (netOH < 0) {
+                    const netH = -netOH;
+                    const H = (netH + Math.sqrt(netH * netH + 4 * Kw)) / 2;
+                    return -Math.log10(H);
+                } else {
+                    return 7.00;
+                }
+            }
+        }
+
+        /**
+         * Returns RGBA color of the bulk flask solution based on indicator & pH/volume
+         */
+        function getFlaskLiquidColor() {
+            // Without indicator, strong acid + strong base is ALWAYS completely colorless!
+            if (!state.indicatorActive) {
+                return { r: 186, g: 230, b: 253, a: 0.24 }; // Luminous crystal-clear tint on black
+            }
+
+            const pH = calculatePH();
+            const v = state.volAdded;
+
+            if (state.mode === 'acid_in_flask') {
+                // PHENOLPHTHALEIN: Colorless < 8.2, Pale Pink at 25.00-25.20 mL, Vivid Magenta > 25.3 mL
+                if (v < 25.00 && pH < 8.2) {
+                    return { r: 186, g: 230, b: 253, a: 0.24 };
+                }
+                let t = 0;
+                if (v >= 25.00 && v <= 25.22) {
+                    // Classroom-visible luminous pale pink endpoint on black
+                    t = 0.25 + ((v - 25.00) / 0.22) * 0.20;
+                } else if (v > 25.22) {
+                    t = Math.min(1, 0.45 + ((v - 25.22) / 0.8) * 0.55);
+                } else {
+                    t = Math.max(0, Math.min(1, (pH - 8.2) / 1.8));
+                }
+
+                // Interpolate from luminous pale pink (249, 168, 212) to vivid magenta (236, 72, 153)
+                const r = Math.round(249 - t * 13);
+                const g = Math.round(168 - t * 96);
+                const b = Math.round(212 - t * 59);
+                const a = 0.48 + t * 0.40;
+                return { r, g, b, a };
+            } else {
+                // METHYL ORANGE: Golden Yellow in base (>4.4), Peach-Orange at eq (~25.00 mL), Crimson Red in excess acid (>25.15 mL)
+                if (v < 24.95 && pH > 4.4) {
+                    return { r: 250, g: 204, b: 21, a: 0.80 };
+                } else if (v >= 24.95 && v <= 25.15) {
+                    const t = (v - 24.95) / 0.20;
+                    const r = Math.round(251 - t * 6);
+                    const g = Math.round(146 - t * 40);
+                    const b = Math.round(60 - t * 25);
+                    return { r, g, b, a: 0.86 };
+                } else {
+                    const t = Math.min(1, (v - 25.15) / 0.5);
+                    const r = Math.round(239 - t * 12);
+                    const g = Math.round(68 - t * 28);
+                    const b = Math.round(68 - t * 10);
+                    return { r, g, b, a: 0.90 };
+                }
+            }
+        }
+
+        function getLocalFlashColor() {
+            if (state.mode === 'acid_in_flask') {
+                // Localized pink flash from NaOH drop in phenolphthalein
+                return 'rgba(236, 72, 153, ';
+            } else {
+                // Localized orange-red flash from HCl drop in methyl orange
+                return 'rgba(239, 68, 68, ';
+            }
+        }
+
+        // ==========================================
+        // 3. USER ACTIONS & CONTROLS
+        // ==========================================
+        function showToast(msg) {
+            const box = document.getElementById('toastBox');
+            box.textContent = msg;
+            box.classList.remove('opacity-0');
+            clearTimeout(box._timer);
+            box._timer = setTimeout(() => {
+                box.classList.add('opacity-0');
+            }, 2400);
+        }
+
+        function setMode(newMode) {
+            if (state.mode === newMode) return;
+            state.mode = newMode;
+            resetAll(true);
+            updateUI();
+            showToast(newMode === 'acid_in_flask'
+                ? 'Switched to HCl (Flask) + NaOH (Burette)'
+                : 'Switched to NaOH (Flask) + HCl (Burette)');
+        }
+
+        function fillBurette() {
+            setFlowMode('closed');
+            state.isFilling = true;
+            state.targetBuretteVol = 50.0;
+            state.buretteFilled = true;
+            showToast('Filling burette to 0.00 mL mark (50 mL full)');
+        }
+
+        function setFlowMode(mode) {
+            if (mode !== 'closed' && state.buretteLiquidVol <= 0.01) {
+                showToast('Burette is empty! Click "Fill Burette (50 mL)" first.');
+                state.flowLevel = 0;
+                updateUI();
+                return;
+            }
+            if (mode === 'closed') state.flowLevel = 0;
+            else if (mode === 'dropwise') state.flowLevel = 32;
+            else if (mode === 'fast') state.flowLevel = 90;
+            updateUI();
+        }
+
+        function onFlowSliderChange(val) {
+            const num = Number(val);
+            if (num > 0 && state.buretteLiquidVol <= 0.01) {
+                showToast('Burette is empty! Fill it first.');
+                document.getElementById('flowSlider').value = 0;
+                state.flowLevel = 0;
+                updateUI();
+                return;
+            }
+            state.flowLevel = num;
+            updateUI();
+        }
+
+        function dispenseSingleDrop() {
+            if (state.buretteLiquidVol < 0.05) {
+                showToast('Burette is empty! Click "Fill Burette (50 mL)" first.');
+                return;
+            }
+            setFlowMode('closed');
+            spawnTitrantDrop(0.05);
+        }
+
+        function triggerSwirl() {
+            state.swirlEnergy = Math.min(1.0, state.swirlEnergy + 0.65);
+        }
+
+        function addIndicator() {
+            if (state.indicatorAdded || state.dropper.active) {
+                showToast('Indicator is already in the conical flask.');
+                return;
+            }
+            state.indicatorAdded = true;
+            state.dropper.active = true;
+            state.dropper.phase = 'enter';
+            state.dropper.progress = 0;
+            state.dropper.dropsLeft = 3;
+            state.dropper.dropTimer = 0;
+            updateUI();
+            const indName = state.mode === 'acid_in_flask' ? 'Phenolphthalein' : 'Methyl Orange';
+            showToast(`Adding 3 drops of ${indName}...`);
+        }
+
+        function restartFlask(keepIndicator) {
+            setFlowMode('closed');
+            state.volAdded = 0.0;
+            state.localFlashIntensity = 0;
+            state.fallingDrops = [];
+            state.ripples = [];
+            if (!keepIndicator) {
+                state.indicatorAdded = false;
+                state.indicatorActive = false;
+                state.dropper.active = false;
+            }
+            updateUI();
+            showToast('Conical flask refreshed with 25.0 mL analyte.');
+        }
+
+        function resetAll(silent = false) {
+            state.flowLevel = 0;
+            state.buretteFilled = false;
+            state.buretteLiquidVol = 0;
+            state.targetBuretteVol = 0;
+            state.isFilling = false;
+            state.volAdded = 0.0;
+            state.indicatorAdded = false;
+            state.indicatorActive = false;
+            state.localFlashIntensity = 0;
+            state.swirlEnergy = 0;
+            state.fallingDrops = [];
+            state.ripples = [];
+            state.dropper.active = false;
+            updateUI();
+            if (!silent) showToast('Simulation reset.');
+        }
+
+        function toggleSidebar() {
+            state.sidebarOpen = !state.sidebarOpen;
+            const sidebar = document.getElementById('sidebar');
+            const expandBtn = document.getElementById('expandSidebarBtn');
+            if (state.sidebarOpen) {
+                sidebar.classList.remove('hidden');
+                expandBtn.classList.add('hidden');
+            } else {
+                sidebar.classList.add('hidden');
+                expandBtn.classList.remove('hidden');
+            }
+            setTimeout(resizeCanvas, 50);
+        }
+
+        function toggleTeacherDrawer() {
+            const drawer = document.getElementById('teacherDrawer');
+            const chev = document.getElementById('drawerChevron');
+            drawer.classList.toggle('hidden');
+            chev.classList.toggle('rotate-180');
+        }
+
+        function toggleTeacherHud(checked) {
+            state.teacherHudVisible = checked;
+            const hud = document.getElementById('teacherHud');
+            if (checked) hud.classList.remove('hidden');
+            else hud.classList.add('hidden');
+            updateUI();
+        }
+
+        function spawnTitrantDrop(volAmount) {
+            if (state.buretteLiquidVol <= 0) return;
+            const actualVol = Math.min(volAmount, state.buretteLiquidVol);
+            state.buretteLiquidVol = Math.max(0, state.buretteLiquidVol - actualVol);
+
+            const tipX = canvas.width / (window.devicePixelRatio || 1) * 0.5;
+            const layout = getLayoutMetrics();
+            state.fallingDrops.push({
+                x: layout.centerX,
+                y: layout.buretteTipY + 2,
+                vy: 1.5,
+                radius: 3.4,
+                vol: actualVol,
+                isIndicator: false,
+                color: 'rgba(186, 230, 253, 0.85)'
+            });
+
+            if (state.buretteLiquidVol <= 0.001) {
+                state.buretteLiquidVol = 0;
+                state.flowLevel = 0;
+                updateUI();
+                showToast('Burette is now empty (50.00 mL mark reached).');
+            }
+        }
+
+        // ==========================================
+        // 4. UI SYNCHRONIZATION
+        // ==========================================
+        function updateUI() {
+            const isAcidInFlask = state.mode === 'acid_in_flask';
+
+            // Stage Header
+            document.getElementById('stageTitle').textContent = isAcidInFlask
+                ? 'HCl (Flask) + NaOH (Burette)'
+                : 'NaOH (Flask) + HCl (Burette)';
+            document.getElementById('modeDot').className = isAcidInFlask
+                ? 'w-2.5 h-2.5 rounded-full bg-pink-500 shadow-[0_0_8px_rgba(236,72,153,0.7)]'
+                : 'w-2.5 h-2.5 rounded-full bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.7)]';
+
+            const indName = isAcidInFlask ? 'Phenolphthalein' : 'Methyl Orange';
+            const indStatusEl = document.getElementById('indicatorStatusText');
+            const indBadge = document.getElementById('indBadge');
+            if (state.indicatorAdded) {
+                indStatusEl.textContent = `${indName} Added`;
+                indStatusEl.className = 'text-emerald-400 font-semibold';
+                indBadge.textContent = 'Indicator Added';
+                indBadge.className = 'text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-emerald-950/80 text-emerald-400 border border-emerald-800/60';
+            } else {
+                indStatusEl.textContent = 'None Added (Blind)';
+                indStatusEl.className = 'text-amber-400 font-semibold';
+                indBadge.textContent = 'No Indicator';
+                indBadge.className = 'text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-amber-950/80 text-amber-400 border border-amber-800/60';
+            }
+
+            // Mode Buttons
+            const b1 = document.getElementById('btnMode1');
+            const b2 = document.getElementById('btnMode2');
+            if (isAcidInFlask) {
+                b1.className = 'text-left px-2.5 py-2 rounded-xl border-2 border-sky-500 bg-sky-950/50 transition-all active:scale-[0.98]';
+                b2.className = 'text-left px-2.5 py-2 rounded-xl border border-zinc-800 bg-zinc-900/70 hover:bg-zinc-900 transition-all active:scale-[0.98]';
+            } else {
+                b2.className = 'text-left px-2.5 py-2 rounded-xl border-2 border-sky-500 bg-sky-950/50 transition-all active:scale-[0.98]';
+                b1.className = 'text-left px-2.5 py-2 rounded-xl border border-zinc-800 bg-zinc-900/70 hover:bg-zinc-900 transition-all active:scale-[0.98]';
+            }
+
+            // Add Indicator Button
+            const btnInd = document.getElementById('btnAddIndicator');
+            document.getElementById('btnAddIndLabel').textContent = `Add ${indName}`;
+            if (isAcidInFlask) {
+                btnInd.className = 'w-full py-2 px-3 rounded-xl bg-pink-600 hover:bg-pink-500 text-white text-xs font-semibold shadow-sm flex items-center justify-center gap-1.5 transition-all active:scale-95';
+            } else {
+                btnInd.className = 'w-full py-2 px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-black text-xs font-bold shadow-sm flex items-center justify-center gap-1.5 transition-all active:scale-95';
+            }
+
+            // Theory text
+            document.getElementById('theoryIndRange').innerHTML = isAcidInFlask
+                ? '<b class="text-zinc-200">Phenolphthalein (pH 8.2–10.0):</b><br>Acidic/Neutral: Colorless<br>Endpoint: Pale Pink → Magenta'
+                : '<b class="text-zinc-200">Methyl Orange (pH 3.1–4.4):</b><br>Basic: Yellow • Eq. Pt: Orange<br>Acidic: Pinkish-Red / Crimson';
+
+            // Flow buttons & slider
+            document.getElementById('flowSlider').value = state.flowLevel;
+            const lbl = document.getElementById('flowRateLabel');
+            if (state.flowLevel === 0) lbl.textContent = 'Closed';
+            else if (state.flowLevel < 55) lbl.textContent = 'Dropwise';
+            else lbl.textContent = 'Fast Stream';
+
+            const setBtnStyle = (id, active) => {
+                const el = document.getElementById(id);
+                el.className = active
+                    ? 'py-1.5 px-2 rounded-lg text-[11px] font-semibold border border-sky-500 bg-sky-600 text-white transition-all active:scale-95'
+                    : 'py-1.5 px-2 rounded-lg text-[11px] font-semibold border border-zinc-800 bg-zinc-900 hover:bg-zinc-800 text-zinc-200 transition-all active:scale-95';
+            };
+            setBtnStyle('btnFlowClose', state.flowLevel === 0);
+            setBtnStyle('btnFlowDrop', state.flowLevel > 0 && state.flowLevel < 55);
+            setBtnStyle('btnFlowFast', state.flowLevel >= 55);
+
+            // Burette reading in sidebar
+            const reading = 50.0 - state.buretteLiquidVol;
+            document.getElementById('sidebarBuretteRead').textContent = state.buretteFilled
+                ? `${reading.toFixed(2)} mL`
+                : 'Empty';
+
+            // Teacher HUD
+            const pH = calculatePH();
+            document.getElementById('hudVolAdded').textContent = `${state.volAdded.toFixed(2)} mL`;
+            document.getElementById('hudPH').textContent = pH.toFixed(2);
+            const eqBadge = document.getElementById('eqBadge');
+            if (state.volAdded < 24.95) {
+                eqBadge.textContent = 'Pre-Eq';
+                eqBadge.className = 'text-[10px] font-bold px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-300';
+            } else if (state.volAdded <= 25.15) {
+                eqBadge.textContent = 'Equivalence!';
+                eqBadge.className = 'text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-950 text-emerald-400 border border-emerald-800';
+            } else {
+                eqBadge.textContent = 'Post-Eq';
+                eqBadge.className = 'text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-950 text-rose-400 border border-rose-800';
+            }
+        }
+
+        // ==========================================
+        // 5. RESPONSIVE CANVAS & LAYOUT METRICS
+        // ==========================================
+        function resizeCanvas() {
+            const rect = document.getElementById('stageContainer').getBoundingClientRect();
+            const dpr = window.devicePixelRatio || 1;
+            canvas.width = rect.width * dpr;
+            canvas.height = rect.height * dpr;
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+
+        function getLayoutMetrics() {
+            const dpr = window.devicePixelRatio || 1;
+            const W = canvas.width / dpr;
+            const H = canvas.height / dpr;
+
+            const centerX = W * 0.5;
+            const baseY = H * 0.92;
+            const tileHeight = Math.max(14, H * 0.022);
+            const tileWidth = Math.min(W * 0.52, 340);
+
+            // Conical Flask dimensions
+            const flaskH = Math.min(H * 0.27, 210);
+            const flaskBottomW = flaskH * 0.82;
+            const flaskNeckW = flaskH * 0.24;
+            const flaskBaseY = baseY - tileHeight + 2;
+            const flaskTopY = flaskBaseY - flaskH;
+
+            // Burette dimensions
+            const buretteTipY = flaskTopY - Math.max(14, H * 0.024);
+            const stopcockY = buretteTipY - Math.max(30, H * 0.045);
+            const buretteBottomMarkY = stopcockY - Math.max(24, H * 0.036); // 50 mL mark
+            const buretteTopY = Math.max(28, H * 0.045);
+            const buretteTopMarkY = buretteTopY + Math.max(24, H * 0.035);   // 0 mL mark
+            const buretteW = Math.max(22, Math.min(32, W * 0.032));
+
+            return {
+                W, H, centerX, baseY, tileHeight, tileWidth,
+                flaskH, flaskBottomW, flaskNeckW, flaskBaseY, flaskTopY,
+                buretteTipY, stopcockY, buretteBottomMarkY, buretteTopY, buretteTopMarkY, buretteW
+            };
+        }
+
+        // ==========================================
+        // 6. POINTER INTERACTIONS (STOPCOCK & FLASK)
+        // ==========================================
+        function getPointerPos(e) {
+            const rect = canvas.getBoundingClientRect();
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            return { x: clientX - rect.left, y: clientY - rect.top };
+        }
+
+        function hitTest(pos) {
+            const sc = state.hitboxes.stopcock;
+            const dx = pos.x - sc.x;
+            const dy = pos.y - sc.y;
+            if (dx * dx + dy * dy <= sc.r * sc.r) return 'stopcock';
+
+            const fl = state.hitboxes.flask;
+            if (pos.x >= fl.x - fl.w / 2 && pos.x <= fl.x + fl.w / 2 &&
+                pos.y >= fl.y && pos.y <= fl.y + fl.h) {
+                return 'flask';
+            }
+            return null;
+        }
+
+        canvas.addEventListener('pointerdown', (e) => {
+            const pos = getPointerPos(e);
+            const hit = hitTest(pos);
+            if (hit === 'stopcock') {
+                if (state.flowLevel === 0) setFlowMode('dropwise');
+                else setFlowMode('closed');
+            } else if (hit === 'flask') {
+                state.isDraggingFlask = true;
+                state.lastDragX = pos.x;
+                triggerSwirl();
+            }
+        });
+
+        canvas.addEventListener('pointermove', (e) => {
+            const pos = getPointerPos(e);
+            if (state.isDraggingFlask) {
+                const dx = Math.abs(pos.x - state.lastDragX);
+                state.lastDragX = pos.x;
+                if (dx > 2) {
+                    state.swirlEnergy = Math.min(1.0, state.swirlEnergy + dx * 0.015);
+                }
+                canvas.style.cursor = 'grabbing';
+                return;
+            }
+            const hit = hitTest(pos);
+            state.hoverTarget = hit;
+            if (hit === 'stopcock') canvas.style.cursor = 'pointer';
+            else if (hit === 'flask') canvas.style.cursor = 'grab';
+            else canvas.style.cursor = 'default';
+        });
+
+        window.addEventListener('pointerup', () => {
+            state.isDraggingFlask = false;
+        });
+
+        // ==========================================
+        // 7. PHYSICS & ANIMATION LOOP
+        // ==========================================
+        let lastTime = performance.now();
+
+        function update(dt) {
+            // 1. Burette Fill Animation
+            if (state.isFilling) {
+                const fillSpeed = 38.0; // mL per sec
+                state.buretteLiquidVol = Math.min(state.targetBuretteVol, state.buretteLiquidVol + fillSpeed * dt);
+                if (state.buretteLiquidVol >= state.targetBuretteVol - 0.01) {
+                    state.buretteLiquidVol = state.targetBuretteVol;
+                    state.isFilling = false;
+                }
+                updateUI();
+            }
+
+            // 2. Smooth Stopcock Angle
+            const targetAngle = (state.flowLevel / 100) * (Math.PI / 2);
+            state.stopcockAngle += (targetAngle - state.stopcockAngle) * Math.min(1, dt * 14);
+
+            // 3. Continuous Flow / Dropwise Dispensing
+            if (state.flowLevel > 0 && state.buretteLiquidVol > 0 && !state.isFilling) {
+                // Flow rate in mL/sec: dropwise (~0.25 mL/s) up to fast stream (~4.0 mL/s)
+                const mlPerSec = state.flowLevel < 55
+                    ? 0.08 + (state.flowLevel / 55) * 0.45
+                    : 0.53 + ((state.flowLevel - 55) / 45) * 3.8;
+
+                if (state.flowLevel >= 65) {
+                    // Continuous stream directly adds volume smoothly
+                    const dVol = Math.min(state.buretteLiquidVol, mlPerSec * dt);
+                    state.buretteLiquidVol -= dVol;
+                    state.volAdded += dVol;
+                    triggerDropImpact(false);
+                    if (state.buretteLiquidVol <= 0.001) {
+                        state.buretteLiquidVol = 0;
+                        state.flowLevel = 0;
+                        showToast('Burette is now empty (50.00 mL mark reached).');
+                    }
+                    updateUI();
+                } else {
+                    // Discrete drops (0.05 mL each)
+                    state.dropAccumulator += mlPerSec * dt;
+                    if (state.dropAccumulator >= 0.05) {
+                        state.dropAccumulator -= 0.05;
+                        spawnTitrantDrop(0.05);
+                        updateUI();
+                    }
+                }
+            }
+
+            // 4. Animated Indicator Dropper
+            if (state.dropper.active) {
+                const d = state.dropper;
+                const layout = getLayoutMetrics();
+                if (d.phase === 'enter') {
+                    d.progress += dt * 2.2;
+                    if (d.progress >= 1) {
+                        d.progress = 1;
+                        d.phase = 'dropping';
+                        d.dropTimer = 0.15;
+                    }
+                } else if (d.phase === 'dropping') {
+                    d.dropTimer -= dt;
+                    if (d.dropTimer <= 0 && d.dropsLeft > 0) {
+                        d.dropsLeft--;
+                        d.dropTimer = 0.28;
+                        const indColor = state.mode === 'acid_in_flask'
+                            ? 'rgba(244, 114, 182, 0.75)'
+                            : 'rgba(245, 158, 11, 0.95)';
+                        state.fallingDrops.push({
+                            x: layout.centerX + 4,
+                            y: layout.flaskTopY - 12,
+                            vy: 1.2,
+                            radius: 3.6,
+                            vol: 0,
+                            isIndicator: true,
+                            color: indColor
+                        });
+                    }
+                    if (d.dropsLeft === 0 && d.dropTimer <= -0.15) {
+                        d.phase = 'exit';
+                    }
+                } else if (d.phase === 'exit') {
+                    d.progress -= dt * 2.2;
+                    if (d.progress <= 0) {
+                        d.progress = 0;
+                        d.active = false;
+                        d.phase = 'idle';
+                    }
+                }
+            }
+
+            // 5. Falling Drops Physics
+            const layout = getLayoutMetrics();
+            const liquidSurfaceY = getLiquidSurfaceY(layout);
+            for (let i = state.fallingDrops.length - 1; i >= 0; i--) {
+                const drop = state.fallingDrops[i];
+                drop.vy += 18 * dt; // Gravity
+                drop.y += drop.vy * dt * 32;
+                if (drop.y >= liquidSurfaceY) {
+                    if (drop.isIndicator) {
+                        state.indicatorActive = true;
+                        state.ripples.push({ radius: 2, maxRadius: 26, alpha: 0.7 });
+                    } else {
+                        state.volAdded += drop.vol;
+                        triggerDropImpact(true);
+                        updateUI();
+                    }
+                    state.fallingDrops.splice(i, 1);
+                }
+            }
+
+            // 6. Ripples
+            for (let i = state.ripples.length - 1; i >= 0; i--) {
+                const r = state.ripples[i];
+                r.radius += dt * 42;
+                r.alpha -= dt * 1.4;
+                if (r.alpha <= 0) state.ripples.splice(i, 1);
+            }
+
+            // 7. Swirling Physics & Localized Flash Decay
+            if (state.swirlEnergy > 0.001) {
+                state.swirlPhase += dt * (11 + state.swirlEnergy * 6);
+                state.swirlEnergy = Math.max(0, state.swirlEnergy - dt * 0.42);
+                state.flaskTilt = Math.sin(state.swirlPhase) * state.swirlEnergy * 0.075;
+            } else {
+                state.swirlEnergy = 0;
+                state.flaskTilt *= 0.85;
+            }
+
+            // Localized color flash fades slowly on its own, or vanishes rapidly when swirled!
+            if (state.localFlashIntensity > 0) {
+                const decayRate = 0.25 + state.swirlEnergy * 3.8;
+                state.localFlashIntensity = Math.max(0, state.localFlashIntensity - dt * decayRate);
+                state.localFlashRadius += dt * 10;
+            }
+        }
+
+        function triggerDropImpact(createRipple) {
+            if (createRipple) {
+                state.ripples.push({ radius: 2, maxRadius: 22, alpha: 0.65 });
+            }
+            // Localized color flash near equivalence point (20.0 - 24.99 mL) when indicator is active
+            if (state.indicatorActive && state.volAdded >= 19.5 && state.volAdded < 25.00) {
+                const proximity = (state.volAdded - 19.5) / 5.5; // 0 to 1
+                state.localFlashIntensity = Math.min(0.95, 0.25 + proximity * 0.7);
+                state.localFlashRadius = 10 + proximity * 14;
+            }
+        }
+
+        function getLiquidSurfaceY(layout) {
+            // Flask holds 25 mL initially up to ~75 mL
+            const totalVol = state.analyteVol + state.volAdded;
+            const fillFraction = Math.min(0.72, 0.24 + ((totalVol - 25) / 50) * 0.36);
+            return layout.flaskBaseY - layout.flaskH * fillFraction;
+        }
+
+        // ==========================================
+        // 8. RENDERING (CRISP LABORATORY APPARATUS)
+        // ==========================================
+        function draw() {
+            const layout = getLayoutMetrics();
+            const { W, H, centerX } = layout;
+
+            // Pure #000000 Black Stage Background
+            ctx.fillStyle = '#000000';
+            ctx.fillRect(0, 0, W, H);
+
+            // 1. Retort Stand (Back Rod & Base)
+            drawRetortStand(layout);
+
+            // 2. Subtle Dark-Frosted Base Pad under Flask
+            drawPorcelainTile(layout);
+
+            // 3. Burette Clamp
+            drawBuretteClamp(layout);
+
+            // 4. Burette + Liquid + Meniscus + Stopcock
+            drawBurette(layout);
+
+            // 5. Continuous Stream (if flowLevel >= 65)
+            if (state.flowLevel >= 65 && state.buretteLiquidVol > 0 && !state.isFilling) {
+                const surfY = getLiquidSurfaceY(layout);
+                ctx.save();
+                ctx.strokeStyle = 'rgba(186, 230, 253, 0.85)';
+                ctx.lineWidth = 2.6;
+                ctx.beginPath();
+                ctx.moveTo(centerX, layout.buretteTipY);
+                ctx.lineTo(centerX, surfY);
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            // 6. Falling Drops
+            for (const drop of state.fallingDrops) {
+                ctx.save();
+                ctx.fillStyle = drop.color;
+                ctx.beginPath();
+                ctx.moveTo(drop.x, drop.y - drop.radius * 1.4);
+                ctx.quadraticCurveTo(drop.x + drop.radius, drop.y, drop.x, drop.y + drop.radius);
+                ctx.quadraticCurveTo(drop.x - drop.radius, drop.y, drop.x, drop.y - drop.radius * 1.4);
+                ctx.fill();
+                ctx.restore();
+            }
+
+            // 7. Conical Flask (Erlenmeyer) with Swirling Liquid & Color
+            drawConicalFlask(layout);
+
+            // 8. Animated Indicator Dropper
+            if (state.dropper.active) {
+                drawIndicatorDropper(layout);
+            }
+
+            // 9. Floating Meniscus Zoom Magnifier Badge
+            if (state.buretteFilled) {
+                drawMeniscusZoom(layout);
+            }
+        }
+
+        function drawRetortStand(layout) {
+            const { centerX, baseY, tileWidth, buretteTopY } = layout;
+            const rodX = centerX - tileWidth * 0.42;
+
+            ctx.save();
+            // Retort Stand Base Plate (Sleek brushed metallic dark slate with top edge highlight)
+            const baseGrad = ctx.createLinearGradient(rodX - 24, baseY - 10, rodX - 24, baseY + 10);
+            baseGrad.addColorStop(0, '#52525b');
+            baseGrad.addColorStop(1, '#27272a');
+            ctx.fillStyle = baseGrad;
+            ctx.strokeStyle = '#71717a';
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.roundRect(rodX - 24, baseY - 8, tileWidth + 36, 16, 6);
+            ctx.fill();
+            ctx.stroke();
+
+            // Vertical Steel Rod (High-contrast metallic sheen on black)
+            const rodGrad = ctx.createLinearGradient(rodX - 6, 0, rodX + 6, 0);
+            rodGrad.addColorStop(0, '#52525b');
+            rodGrad.addColorStop(0.45, '#e4e4e7');
+            rodGrad.addColorStop(1, '#3f3f46');
+            ctx.fillStyle = rodGrad;
+            ctx.beginPath();
+            ctx.roundRect(rodX - 5, buretteTopY - 12, 10, baseY - buretteTopY + 10, 4);
+            ctx.fill();
+            ctx.restore();
+        }
+
+        function drawPorcelainTile(layout) {
+            const { centerX, baseY, tileWidth, tileHeight } = layout;
+            const x = centerX - tileWidth * 0.42 + 24;
+            const w = tileWidth * 0.86;
+            const y = baseY - tileHeight - 4;
+
+            ctx.save();
+            // Sleek dark-frosted stage pad so the pure black background is honored while grounding the flask
+            ctx.fillStyle = '#18181b';
+            ctx.strokeStyle = '#3f3f46';
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.roundRect(x, y, w, tileHeight, 5);
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        function drawBuretteClamp(layout) {
+            const { centerX, tileWidth, buretteTopMarkY, buretteBottomMarkY, buretteW } = layout;
+            const rodX = centerX - tileWidth * 0.42;
+            const clampY = (buretteTopMarkY + buretteBottomMarkY) * 0.48;
+
+            ctx.save();
+            // Bosshead on rod
+            ctx.fillStyle = '#52525b';
+            ctx.strokeStyle = '#a1a1aa';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.roundRect(rodX - 11, clampY - 12, 22, 24, 4);
+            ctx.fill();
+            ctx.stroke();
+
+            // Horizontal Clamp Arm
+            const armGrad = ctx.createLinearGradient(0, clampY - 4, 0, clampY + 4);
+            armGrad.addColorStop(0, '#d4d4d8');
+            armGrad.addColorStop(1, '#52525b');
+            ctx.fillStyle = armGrad;
+            ctx.fillRect(rodX + 10, clampY - 4, centerX - rodX - buretteW / 2 - 12, 8);
+
+            // Clamp Jaws gripping burette
+            ctx.fillStyle = '#3f3f46';
+            ctx.strokeStyle = '#a1a1aa';
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.roundRect(centerX - buretteW / 2 - 6, clampY - 8, buretteW + 12, 16, 4);
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        function drawBurette(layout) {
+            const { centerX, buretteTopY, buretteTopMarkY, buretteBottomMarkY, stopcockY, buretteTipY, buretteW } = layout;
+            const halfW = buretteW / 2;
+            const scaleH = buretteBottomMarkY - buretteTopMarkY;
+
+            ctx.save();
+
+            // 1. Burette Glass Body Background (Subtle frosted glass on pure black)
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.07)';
+            ctx.beginPath();
+            ctx.rect(centerX - halfW, buretteTopY, buretteW, stopcockY - buretteTopY);
+            ctx.fill();
+
+            // 2. Liquid Column inside Burette
+            if (state.buretteLiquidVol > 0) {
+                const frac = state.buretteLiquidVol / 50.0; // 1 = full (0 mL mark), 0 = empty (50 mL mark)
+                const meniscusY = buretteBottomMarkY - frac * scaleH;
+
+                const liqGrad = ctx.createLinearGradient(centerX - halfW, 0, centerX + halfW, 0);
+                liqGrad.addColorStop(0, 'rgba(56, 189, 248, 0.25)');
+                liqGrad.addColorStop(0.5, 'rgba(186, 230, 253, 0.42)');
+                liqGrad.addColorStop(1, 'rgba(56, 189, 248, 0.25)');
+
+                ctx.fillStyle = liqGrad;
+                ctx.beginPath();
+                ctx.moveTo(centerX - halfW + 1, meniscusY - 3);
+                ctx.quadraticCurveTo(centerX, meniscusY + 4, centerX + halfW - 1, meniscusY - 3);
+                ctx.lineTo(centerX + halfW - 1, stopcockY);
+                ctx.lineTo(centerX - halfW + 1, stopcockY);
+                ctx.closePath();
+                ctx.fill();
+
+                // Crisp Luminous Meniscus Line
+                ctx.strokeStyle = '#38bdf8';
+                ctx.lineWidth = 1.8;
+                ctx.beginPath();
+                ctx.moveTo(centerX - halfW + 1.5, meniscusY - 2.5);
+                ctx.quadraticCurveTo(centerX, meniscusY + 3.5, centerX + halfW - 1.5, meniscusY - 2.5);
+                ctx.stroke();
+            }
+
+            // 3. Tapered Tip below Stopcock
+            ctx.fillStyle = state.buretteLiquidVol > 0 ? 'rgba(125, 211, 252, 0.35)' : 'rgba(255, 255, 255, 0.08)';
+            ctx.beginPath();
+            ctx.moveTo(centerX - halfW * 0.55, stopcockY);
+            ctx.lineTo(centerX + halfW * 0.55, stopcockY);
+            ctx.lineTo(centerX + 2.5, buretteTipY);
+            ctx.lineTo(centerX - 2.5, buretteTipY);
+            ctx.closePath();
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(226, 232, 240, 0.85)';
+            ctx.lineWidth = 1.6;
+            ctx.stroke();
+
+            // 4. Burette Glass Outline & Specular Highlight
+            ctx.strokeStyle = 'rgba(226, 232, 240, 0.85)';
+            ctx.lineWidth = 1.8;
+            ctx.strokeRect(centerX - halfW, buretteTopY, buretteW, stopcockY - buretteTopY);
+
+            // Top flared lip
+            ctx.beginPath();
+            ctx.moveTo(centerX - halfW - 3, buretteTopY);
+            ctx.lineTo(centerX + halfW + 3, buretteTopY);
+            ctx.stroke();
+
+            // Glass sheen
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+            ctx.fillRect(centerX - halfW + 3, buretteTopY + 2, 3.5, stopcockY - buretteTopY - 4);
+
+            // 5. Crisp White Graduation Ticks (0 mL at top to 50 mL at bottom)
+            ctx.strokeStyle = 'rgba(248, 250, 252, 0.85)';
+            ctx.fillStyle = '#f8fafc';
+            ctx.font = '600 10px "JetBrains Mono", monospace';
+            ctx.textAlign = 'right';
+            ctx.textBaseline = 'middle';
+
+            for (let ml = 0; ml <= 50; ml += 1) {
+                const y = buretteTopMarkY + (ml / 50) * scaleH;
+                const isMajor = ml % 10 === 0;
+                const isMid = ml % 5 === 0 && !isMajor;
+
+                if (isMajor || isMid || scaleH > 220) {
+                    const tickLen = isMajor ? halfW * 0.95 : (isMid ? halfW * 0.65 : halfW * 0.35);
+                    ctx.lineWidth = isMajor ? 1.4 : 0.9;
+                    ctx.beginPath();
+                    ctx.moveTo(centerX + halfW, y);
+                    ctx.lineTo(centerX + halfW - tickLen, y);
+                    ctx.stroke();
+                }
+
+                if (isMajor) {
+                    ctx.fillText(ml.toString(), centerX - halfW - 6, y);
+                }
+            }
+
+            // Burette Chemical Label at Top
+            ctx.textAlign = 'center';
+            ctx.font = '700 11px "Inter", sans-serif';
+            ctx.fillStyle = '#f8fafc';
+            const titrantText = state.mode === 'acid_in_flask' ? 'NaOH (0.1 M)' : 'HCl (0.1 M)';
+            ctx.fillText(titrantText, centerX, buretteTopY - 12);
+
+            // 6. Interactive Stopcock
+            state.hitboxes.stopcock = { x: centerX, y: stopcockY, r: 26 };
+
+            // Stopcock housing
+            ctx.fillStyle = '#27272a';
+            ctx.strokeStyle = '#e4e4e7';
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.roundRect(centerX - halfW * 0.85, stopcockY - 7, halfW * 1.7, 14, 4);
+            ctx.fill();
+            ctx.stroke();
+
+            // Rotating Handle
+            ctx.save();
+            ctx.translate(centerX, stopcockY);
+            ctx.rotate(state.stopcockAngle);
+
+            // Hover ring
+            if (state.hoverTarget === 'stopcock') {
+                ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+                ctx.lineWidth = 5;
+                ctx.beginPath();
+                ctx.arc(0, 0, 18, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+
+            ctx.fillStyle = state.flowLevel > 0 ? '#38bdf8' : '#2563eb';
+            ctx.beginPath();
+            ctx.roundRect(-22, -4.5, 44, 9, 4.5);
+            ctx.fill();
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(0, 0, 3.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+
+            ctx.restore();
+        }
+
+        function drawConicalFlask(layout) {
+            const { centerX, flaskBaseY, flaskTopY, flaskH, flaskBottomW, flaskNeckW } = layout;
+            const neckH = flaskH * 0.28;
+            const neckBottomY = flaskTopY + neckH;
+
+            // Update hitbox
+            state.hitboxes.flask = {
+                x: centerX,
+                y: flaskTopY,
+                w: flaskBottomW + 20,
+                h: flaskH + 10
+            };
+
+            ctx.save();
+            // Pivot around bottom center for swirling tilt
+            ctx.translate(centerX, flaskBaseY);
+            ctx.rotate(state.flaskTilt);
+            ctx.translate(-centerX, -flaskBaseY);
+
+            // Helper to trace flask inner/outer path
+            const traceFlaskPath = () => {
+                ctx.beginPath();
+                ctx.moveTo(centerX - flaskNeckW / 2, flaskTopY);
+                ctx.lineTo(centerX - flaskNeckW / 2, neckBottomY);
+                ctx.lineTo(centerX - flaskBottomW / 2, flaskBaseY - 12);
+                ctx.quadraticCurveTo(centerX - flaskBottomW / 2, flaskBaseY, centerX - flaskBottomW / 2 + 14, flaskBaseY);
+                ctx.lineTo(centerX + flaskBottomW / 2 - 14, flaskBaseY);
+                ctx.quadraticCurveTo(centerX + flaskBottomW / 2, flaskBaseY, centerX + flaskBottomW / 2, flaskBaseY - 12);
+                ctx.lineTo(centerX + flaskNeckW / 2, neckBottomY);
+                ctx.lineTo(centerX + flaskNeckW / 2, flaskTopY);
+                ctx.closePath();
+            };
+
+            // 1. Subtle glass backdrop on pure black
+            traceFlaskPath();
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.06)';
+            ctx.fill();
+
+            // 2. Clip to Flask Interior for Liquid
+            ctx.save();
+            traceFlaskPath();
+            ctx.clip();
+
+            const surfY = getLiquidSurfaceY(layout);
+            const col = getFlaskLiquidColor();
+            const waveAmp = state.swirlEnergy * 10;
+
+            // Bulk Liquid Fill with Sloshing Sine Wave
+            ctx.fillStyle = `rgba(${col.r}, ${col.g}, ${col.b}, ${col.a})`;
+            ctx.beginPath();
+            ctx.moveTo(centerX - flaskBottomW, flaskBaseY + 10);
+            ctx.lineTo(centerX - flaskBottomW, surfY);
+            for (let x = -flaskBottomW / 2 - 10; x <= flaskBottomW / 2 + 10; x += 8) {
+                const waveY = surfY + Math.sin(x * 0.06 + state.swirlPhase) * waveAmp;
+                ctx.lineTo(centerX + x, waveY);
+            }
+            ctx.lineTo(centerX + flaskBottomW, flaskBaseY + 10);
+            ctx.closePath();
+            ctx.fill();
+
+            // Localized Color Flash Cloud (before swirling near equivalence point)
+            if (state.localFlashIntensity > 0.01) {
+                const flashGrad = ctx.createRadialGradient(
+                    centerX, surfY + 10, 2,
+                    centerX, surfY + 10, state.localFlashRadius + 16
+                );
+                const prefix = getLocalFlashColor();
+                flashGrad.addColorStop(0, `${prefix}${state.localFlashIntensity})`);
+                flashGrad.addColorStop(1, `${prefix}0)`);
+                ctx.fillStyle = flashGrad;
+                ctx.beginPath();
+                ctx.arc(centerX, surfY + 10, state.localFlashRadius + 16, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // Surface Ripples
+            for (const rip of state.ripples) {
+                ctx.strokeStyle = `rgba(255, 255, 255, ${rip.alpha})`;
+                ctx.lineWidth = 1.6;
+                ctx.beginPath();
+                ctx.ellipse(centerX, surfY, rip.radius, rip.radius * 0.25, 0, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+
+            // Luminous Liquid Top Meniscus Rim
+            ctx.strokeStyle = `rgba(${Math.min(255, col.r + 40)}, ${Math.min(255, col.g + 40)}, ${Math.min(255, col.b + 40)}, ${Math.min(0.95, col.a + 0.35)})`;
+            ctx.lineWidth = 1.8;
+            ctx.beginPath();
+            for (let x = -flaskBottomW / 2; x <= flaskBottomW / 2; x += 6) {
+                const waveY = surfY + Math.sin(x * 0.06 + state.swirlPhase) * waveAmp;
+                if (x === -flaskBottomW / 2) ctx.moveTo(centerX + x, waveY);
+                else ctx.lineTo(centerX + x, waveY);
+            }
+            ctx.stroke();
+
+            ctx.restore(); // End clip
+
+            // 3. Crisp Frosted White Flask Glass Outline
+            traceFlaskPath();
+            ctx.strokeStyle = state.hoverTarget === 'flask' ? '#38bdf8' : 'rgba(226, 232, 240, 0.9)';
+            ctx.lineWidth = state.hoverTarget === 'flask' ? 2.6 : 2.2;
+            ctx.stroke();
+
+            // Flared Rim at top of neck
+            ctx.strokeStyle = 'rgba(248, 250, 252, 0.95)';
+            ctx.lineWidth = 2.6;
+            ctx.beginPath();
+            ctx.moveTo(centerX - flaskNeckW / 2 - 4, flaskTopY);
+            ctx.lineTo(centerX + flaskNeckW / 2 + 4, flaskTopY);
+            ctx.stroke();
+
+            // Glass Specular Highlight on left slope
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+            ctx.lineWidth = 3.2;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(centerX - flaskNeckW / 2 + 6, neckBottomY + 12);
+            ctx.lineTo(centerX - flaskBottomW / 2 + 16, flaskBaseY - 22);
+            ctx.stroke();
+
+            // 4. Printed Dark-Glass Label on Conical Flask
+            const analyteText = state.mode === 'acid_in_flask' ? 'HCl (0.1 M)' : 'NaOH (0.1 M)';
+            ctx.fillStyle = 'rgba(9, 9, 11, 0.85)';
+            ctx.strokeStyle = 'rgba(226, 232, 240, 0.45)';
+            ctx.lineWidth = 1;
+            const lblW = 86;
+            const lblH = 22;
+            const lblY = flaskBaseY - flaskH * 0.36;
+            ctx.beginPath();
+            ctx.roundRect(centerX - lblW / 2, lblY - lblH / 2, lblW, lblH, 5);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.fillStyle = '#f8fafc';
+            ctx.font = '700 11px "Inter", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(analyteText, centerX, lblY);
+
+            ctx.restore();
+        }
+
+        function drawIndicatorDropper(layout) {
+            const { centerX, flaskTopY } = layout;
+            const p = state.dropper.progress;
+            // Smooth ease-out slide from top-right
+            const ease = 1 - Math.pow(1 - p, 3);
+            const tipX = centerX + 4 + (1 - ease) * 140;
+            const tipY = flaskTopY - 12 - (1 - ease) * 45;
+
+            ctx.save();
+            ctx.translate(tipX, tipY);
+            ctx.rotate(0.45); // Angled glass dropper
+
+            // Glass Pipette Tube
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+            ctx.strokeStyle = '#e2e8f0';
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.moveTo(-2, 0);
+            ctx.lineTo(-5, -48);
+            ctx.lineTo(5, -48);
+            ctx.lineTo(2, 0);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            // Indicator Liquid inside dropper
+            ctx.fillStyle = state.mode === 'acid_in_flask'
+                ? 'rgba(244, 114, 182, 0.55)'
+                : 'rgba(245, 158, 11, 0.85)';
+            ctx.beginPath();
+            ctx.moveTo(-1.5, -2);
+            ctx.lineTo(-3.8, -28);
+            ctx.lineTo(3.8, -28);
+            ctx.lineTo(1.5, -2);
+            ctx.closePath();
+            ctx.fill();
+
+            // Rubber Bulb
+            const squeeze = state.dropper.phase === 'dropping' ? 1.5 : 0;
+            ctx.fillStyle = state.mode === 'acid_in_flask' ? '#db2777' : '#d97706';
+            ctx.beginPath();
+            ctx.ellipse(0, -64, 9 - squeeze, 18, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.restore();
+        }
+
+        function drawMeniscusZoom(layout) {
+            const { centerX, buretteTopMarkY, buretteBottomMarkY, buretteW } = layout;
+            const scaleH = buretteBottomMarkY - buretteTopMarkY;
+            const frac = state.buretteLiquidVol / 50.0;
+            const meniscusY = buretteBottomMarkY - frac * scaleH;
+            const reading = 50.0 - state.buretteLiquidVol;
+
+            const badgeX = centerX + buretteW / 2 + 78;
+            const badgeY = Math.max(70, Math.min(layout.stopcockY - 20, meniscusY));
+            const r = 34;
+
+            ctx.save();
+
+            // Leader line from meniscus to zoom badge
+            ctx.strokeStyle = '#71717a';
+            ctx.lineWidth = 1.2;
+            ctx.setLineDash([3, 3]);
+            ctx.beginPath();
+            ctx.moveTo(centerX + buretteW / 2 + 2, meniscusY);
+            ctx.lineTo(badgeX - r - 2, badgeY);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // Circular Magnifier Background (Dark Theme)
+            ctx.fillStyle = '#09090b';
+            ctx.shadowColor = 'rgba(56, 189, 248, 0.25)';
+            ctx.shadowBlur = 12;
+            ctx.shadowOffsetY = 2;
+            ctx.beginPath();
+            ctx.arc(badgeX, badgeY, r, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.shadowBlur = 0;
+            ctx.shadowOffsetY = 0;
+
+            // Clip inside magnifier circle
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(badgeX, badgeY, r - 2, 0, Math.PI * 2);
+            ctx.clip();
+
+            // Magnified liquid below center
+            ctx.fillStyle = 'rgba(56, 189, 248, 0.35)';
+            ctx.beginPath();
+            ctx.moveTo(badgeX - r, badgeY - 4);
+            ctx.quadraticCurveTo(badgeX, badgeY + 5, badgeX + r, badgeY - 4);
+            ctx.lineTo(badgeX + r, badgeY + r);
+            ctx.lineTo(badgeX - r, badgeY + r);
+            ctx.closePath();
+            ctx.fill();
+
+            // Magnified meniscus curve
+            ctx.strokeStyle = '#38bdf8';
+            ctx.lineWidth = 2.2;
+            ctx.beginPath();
+            ctx.moveTo(badgeX - r, badgeY - 4);
+            ctx.quadraticCurveTo(badgeX, badgeY + 5, badgeX + r, badgeY - 4);
+            ctx.stroke();
+
+            // Magnified crisp white graduation lines
+            ctx.strokeStyle = '#e4e4e7';
+            ctx.lineWidth = 1.1;
+            const pxPerML = 18;
+            const startML = Math.floor(reading) - 2;
+            for (let m = startML; m <= startML + 5; m++) {
+                if (m < 0 || m > 50) continue;
+                const yOff = (m - reading) * pxPerML;
+                ctx.beginPath();
+                ctx.moveTo(badgeX + 6, badgeY + yOff);
+                ctx.lineTo(badgeX + r, badgeY + yOff);
+                ctx.stroke();
+            }
+
+            ctx.restore(); // End magnifier clip
+
+            // Magnifier Outer Ring
+            ctx.strokeStyle = '#38bdf8';
+            ctx.lineWidth = 2.2;
+            ctx.beginPath();
+            ctx.arc(badgeX, badgeY, r, 0, Math.PI * 2);
+            ctx.stroke();
+
+            // Digital Reading Pill below Magnifier
+            ctx.fillStyle = '#09090b';
+            ctx.strokeStyle = '#38bdf8';
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.roundRect(badgeX - 34, badgeY + r + 5, 68, 20, 6);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.fillStyle = '#ffffff';
+            ctx.font = '700 11px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(`${reading.toFixed(2)} mL`, badgeX, badgeY + r + 15);
+
+            ctx.restore();
+        }
+
+        function animate(now) {
+            const dt = Math.min(0.05, (now - lastTime) / 1000);
+            lastTime = now;
+
+            update(dt);
+            draw();
+            requestAnimationFrame(animate);
+        }
+
+        // ==========================================
+        // 9. INITIALIZATION
+        // ==========================================
+        window.addEventListener('resize', resizeCanvas);
+        window.onload = function () {
+            resizeCanvas();
+            updateUI();
+            lastTime = performance.now();
+            requestAnimationFrame(animate);
+        };
+    </script>
+</body>
+</html>
