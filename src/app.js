@@ -6,6 +6,7 @@ import rateLimit from 'express-rate-limit';
 import { env } from './config/env.js';
 import routes from './routes/index.js';
 import { errorHandler } from './middleware/errorHandler.js';
+import { razorpayWebhook } from './controllers/paymentController.js';
 
 const app = express();
 
@@ -25,6 +26,11 @@ app.use(
   })
 );
 
+app.post(
+  '/api/webhooks/razorpay',
+  express.raw({ type: 'application/json' }),
+  razorpayWebhook
+);
 app.use(express.json({ limit: '1mb' }));
 app.use('/api', routes);
 app.use(errorHandler);

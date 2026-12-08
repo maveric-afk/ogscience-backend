@@ -1,5 +1,6 @@
 import bcrypt from 'bcryptjs';
 import { pool } from '../db/pool.js';
+import { generateResetToken, hashResetToken, sendPasswordResetEmail } from '../utils/mailer.js';
 import { env } from '../config/env.js';
 import {
   signAccessToken,
@@ -248,5 +249,109 @@ export async function revokeSession(req, res, next) {
     return res.json({ message: 'Session revoked.' });
   } catch (err) {
     next(err);
+  }
+}
+
+
+export async function forgotPassword(req, res, next) {
+  try {
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    if (!email) {
+      return res.status(400).json({ message: 'Email is required.' });
+    }
+
+    // Always return a generic message so attackers cannot enumerate registered emails
+    const genericMsg = {
+      message: 'If an account with that email exists, a password reset link has been sent.',
+    };
+
+    const { rows } = await pool.query(
+      'SELECT id, full_name, email FROM users WHERE LOWER(email) = $1 LIMIT 1',
+      [email]
+    );
+
+    if (rows.length === 0) {
+      return res.json(genericMsg);
+    }
+
+    const user = rows[0];
+    const { rawToken, tokenHash } = generateResetToken();
+    const expiresAt = new Date(Date.now() + 15 * 60 * 1000); // 15 minutes
+
+    await pool.query(
+      `INSERT INTO password_reset_tokens (user_id, token_hash, expires_at)
+       VALUES ($1, $2, $3)`,
+      [user.id, tokenHash, expiresAt]
+    );
+
+    const baseUrl = process.env.APP_BASE_URL || 'http://localhost:5173';
+    const resetUrl = `${baseUrl}/reset-password?token=${encodeURIComponent(rawToken)}`;
+
+    await sendPasswordResetEmail({
+      toEmail: user.email,
+      fullName: user.full_name,
+      resetUrl,
+    });
+
+    return res.json(genericMsg);
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function resetPassword(req, res, next) {
+  const client = await pool.connect();
+  try {
+    const token = String(req.body?.token || '').trim();
+    const newPassword = String(req.body?.password || '');
+
+    if (!token || newPassword.length < 8) {
+      return res.status(400).json({
+        message: 'Valid reset token and a new password (min. 8 characters) are required.',
+      });
+    }
+
+    const tokenHash = hashResetToken(token);
+
+    await client.query('BEGIN');
+
+    const { rows } = await client.query(
+      `SELECT id, user_id
+       FROM password_reset_tokens
+       WHERE token_hash = $1
+         AND used_at IS NULL
+         AND expires_at > NOW()
+       FOR UPDATE`,
+      [tokenHash]
+    );
+
+    if (rows.length === 0) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ message: 'Reset link is invalid or has expired.' });
+    }
+
+    const resetRow = rows[0];
+    const passwordHash = await bcrypt.hash(newPassword, 12);
+
+    await client.query('UPDATE users SET password_hash = $1 WHERE id = $2', [
+      passwordHash,
+      resetRow.user_id,
+    ]);
+
+    await client.query('UPDATE password_reset_tokens SET used_at = NOW() WHERE id = $1', [
+      resetRow.id,
+    ]);
+
+    // Revoke existing sessions so old stolen tokens cannot stay active after a password reset
+    await client.query('DELETE FROM user_sessions WHERE user_id = $1', [resetRow.user_id]);
+
+    await client.query('COMMIT');
+
+    return res.json({ message: 'Password updated successfully. Please sign in with your new password.' });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    next(err);
+  } finally {
+    client.release();
   }
 }

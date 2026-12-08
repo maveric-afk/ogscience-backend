@@ -7,6 +7,8 @@ import {
   logout,
   listSessions,
   revokeSession,
+  forgotPassword,
+  resetPassword
 } from '../controllers/authController.js';
 import { requireAuth } from '../middleware/auth.js';
 
@@ -18,5 +20,7 @@ router.post('/refresh', refresh);
 router.post('/logout', requireAuth, logout);
 router.get('/sessions', requireAuth, listSessions);
 router.delete('/sessions/:sessionId', requireAuth, revokeSession);
+router.post('/forgot-password', forgotPassword);
+router.post('/reset-password', resetPassword);
 
 export default router;
